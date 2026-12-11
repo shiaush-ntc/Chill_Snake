@@ -708,7 +708,7 @@
       <p class="kicker">慢節奏互動體驗 · 空間管理與流暢操控</p>
       <h1 class="site-title">微風庭園・慢速貪食蛇</h1>
       <p class="site-lede">
-        把經典《貪食蛇》的節奏放慢下來。透過 60fps 補間滑行動畫、雙向轉向預讀緩衝與可切換的柔和穿牆邊界，讓你在從容不迫的步調中規劃路線、輕鬆遊玩。
+        把經典《貪食蛇》的節奏放慢下來。透過 60fps 補間滑行動畫與雙向轉向預讀緩衝，在慢速步調中進行精準空間規劃。預設開啟「經典圍牆（撞牆即死）」，亦可隨時切換穿牆模式。
       </p>
     </header>
 
@@ -743,7 +743,7 @@
         <div class="board-bar">
           <div class="status-group">
             <span id="game-status-pill" class="status-pill">準備就緒</span>
-            <span id="boundary-pill" class="status-pill">柔和穿牆</span>
+            <span id="boundary-pill" class="status-pill">經典圍牆</span>
           </div>
           <div class="action-row">
             <button type="button" id="btn-toggle-play" class="btn btn-primary" onclick="togglePlayPause()">
@@ -839,11 +839,11 @@
           <div class="setting-group">
             <span class="setting-label">邊界模式（可隨時切換）</span>
             <div class="segmented-row" role="group" aria-label="邊界模式選擇">
-              <button type="button" id="opt-wrap-on" class="seg-btn" aria-pressed="true" onclick="setWrapMode(true)">
-                柔和穿牆（推薦）
+              <button type="button" id="opt-wrap-off" class="seg-btn" aria-pressed="true" onclick="setWrapMode(false)">
+                經典圍牆（撞牆即死）
               </button>
-              <button type="button" id="opt-wrap-off" class="seg-btn" aria-pressed="false" onclick="setWrapMode(false)">
-                經典圍牆
+              <button type="button" id="opt-wrap-on" class="seg-btn" aria-pressed="false" onclick="setWrapMode(true)">
+                柔和穿牆
               </button>
             </div>
           </div>
@@ -933,6 +933,7 @@
 
       var state = {
         mode: `idle`, // 'idle' | 'playing' | 'paused' | 'gameover'
+        gameOverReason: 'hit_self',
         snake: [{ x: 7, y: 9 }, { x: 6, y: 9 }, { x: 5, y: 9 }],
         prevSnake: [{ x: 7, y: 9 }, { x: 6, y: 9 }, { x: 5, y: 9 }],
         dir: { x: 1, y: 0 },
@@ -947,7 +948,7 @@
         ripples: [],
         settings: {
           paceIndex: 1,
-          wrapMode: true,
+          wrapMode: false,
           dynamicSpeed: false,
           showGrid: true,
           soundEnabled: true
@@ -1123,7 +1124,8 @@
         updateAllUI();
       }
 
-      function finishGame() {
+      function finishGame(reason) {
+        state.gameOverReason = reason || 'hit_self';
         state.mode = 'gameover';
         playGameOverSound();
         var len = state.snake.length;
@@ -1171,7 +1173,7 @@
           ny = (ny + GRID_SIZE) % GRID_SIZE;
         } else {
           if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) {
-            finishGame();
+            finishGame('hit_wall');
             return;
           }
         }
@@ -1182,7 +1184,7 @@
 
         for (var i = 0; i < checkLimit; i++) {
           if (state.snake[i].x === nx && state.snake[i].y === ny) {
-            finishGame();
+            finishGame('hit_self');
             return;
           }
         }
@@ -1463,8 +1465,13 @@
               overlayDesc.textContent = `目前分數 ${state.score} 分、蛇身長度 ${state.snake.length} 節。按空白鍵或點擊繼續即可接續旅程。`;
               overlayBtn.textContent = `繼續漫步`;
             } else if (state.mode === 'gameover') {
-              overlayTitle.textContent = `旅程告一段落`;
-              overlayDesc.textContent = `本局獲得 ${state.score} 分（蛇身長度 ${state.snake.length} 節）。喝口茶，隨時可以輕鬆再出發。`;
+              if (state.gameOverReason === 'hit_wall') {
+                overlayTitle.textContent = `撞到邊界牆壁！ 💥`;
+                overlayDesc.textContent = `本局獲得 ${state.score} 分（蛇身長度 ${state.snake.length} 節）。小心地圖邊框，調整路線再試一次！`;
+              } else {
+                overlayTitle.textContent = `撞到自己身體！ 💥`;
+                overlayDesc.textContent = `本局獲得 ${state.score} 分（蛇身長度 ${state.snake.length} 節）。喝口茶，隨時可以輕鬆再出發。`;
+              }
               overlayBtn.textContent = `再玩一局`;
             }
           }
