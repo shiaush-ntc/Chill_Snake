@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>慢活貪吃蛇 - Chill Snake</title>
+    <!-- 引入 Tailwind CSS 以進行快速且響應式的佈局 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        /* 自定義遊戲樣式與動畫 */
+        body {
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #dcfce7 100%);
+            touch-action: none; /* 防止手機滑動畫面時觸發瀏覽器預設捲動 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 遊戲畫布容器陰影與圓角 */
+        .canvas-container {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            background-color: #f8fafc;
+            border: 4px solid #ffffff;
+            border-radius: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 遊戲按鈕立體泡泡風格 */
+        .game-btn {
+            background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+            box-shadow: 0 4px 0 #059669, 0 8px 15px rgba(16, 185, 129, 0.3);
+            transition: all 0.1s ease;
+        }
+
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 #059669, 0 4px 8px rgba(16, 185, 129, 0.3);
+        }
+
+        /* 虛擬方向鍵樣式 */
+        .d-pad-btn {
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 0 #cbd5e1, 0 6px 12px rgba(0, 0, 0, 0.08);
+            border: 2px solid #e2e8f0;
+            transition: all 0.08s ease;
+        }
+
+        .d-pad-btn:active, .d-pad-btn.active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #cbd5e1;
+            background: #f1f5f9;
+        }
+
+        /* 覆蓋層淡入動畫 */
+        .overlay-fade {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 text-slate-700">
+
+    <!-- 頂部標題與計分板 -->
+    <div class="w-full max-w-md flex flex-col items-center mb-4">
+        <div class="flex items-center justify-between w-full mb-3 px-2">
+            <div class="flex items-center gap-2">
+                <span class="text-3xl">🐍</span>
+                <div>
+                    <h1 class="text-2xl font-bold text-emerald-800 tracking-wide">慢活貪吃蛇</h1>
+                    <p class="text-xs text-emerald-600 font-medium">悠閒節奏 • 輕鬆遊玩</p>
+                </div>
+            </div>
+            
+            <!-- 速度切換開關 (預設為慢速) -->
+            <button id="speedToggleBtn" class="bg-white/80 hover:bg-white text-emerald-700 text-xs font-bold py-1.5 px-3 rounded-full shadow-sm border border-emerald-200 transition flex items-center gap-1">
+                <span>🐢</span> <span id="speedLabel">慢速 (舒適)</span>
+            </button>
+        </div>
+
+        <!-- 分數顯示卡片 -->
+        <div class="w-full grid grid-cols-2 gap-3">
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-3 shadow-sm border border-white flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-500">目前分數</span>
+                <span id="currentScore" class="text-2xl font-bold text-emerald-600">0</span>
+            </div>
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-3 shadow-sm border border-white flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-500">最高紀錄</span>
+                <span id="highScore" class="text-2xl font-bold text-amber-500">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲主畫布區域 (保持 1:1 正方形比例，自適應寬度) -->
+    <div class="w-full max-w-md aspect-square canvas-container mb-4" id="boardContainer">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 開始 / 遊戲結束 訊息覆蓋層 (取代 alert) -->
+        <div id="gameOverlay" class="absolute inset-0 bg-slate-900/40 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center overlay-fade">
+            <div class="bg-white rounded-3xl p-6 shadow-xl max-w-xs w-full border-2 border-emerald-100">
+                <div id="overlayIcon" class="text-5xl mb-3">🌿</div>
+                <h2 id="overlayTitle" class="text-2xl font-bold text-slate-800 mb-2">準備好了嗎？</h2>
+                <p id="overlayMessage" class="text-sm text-slate-500 mb-6 leading-relaxed">
+                    使用鍵盤方向鍵 (↑↓←→)、WASD 或下方按鈕控制小蛇，享受慢步調的收集樂趣！
+                </p>
+                <button id="startBtn" class="game-btn w-full py-3.5 px-6 rounded-2xl text-white font-bold text-lg tracking-wider cursor-pointer">
+                    開始遊戲
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部控制區：提供手機與滑鼠點擊操作 -->
+    <div class="w-full max-w-md flex flex-col items-center">
+        <!-- 虛擬方向鍵 (Grid 佈局) -->
+        <div class="grid grid-cols-3 gap-2 w-48 h-32 mb-2">
+            <div></div>
+            <button id="btnUp" aria-label="向上" class="d-pad-btn rounded-2xl flex items-center justify-center text-slate-600 active:text-emerald-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"></path></svg>
+            </button>
+            <div></div>
+            
+            <button id="btnLeft" aria-label="向左" class="d-pad-btn rounded-2xl flex items-center justify-center text-slate-600 active:text-emerald-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+            <button id="btnDown" aria-label="向下" class="d-pad-btn rounded-2xl flex items-center justify-center text-slate-600 active:text-emerald-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
+            </button>
+            <button id="btnRight" aria-label="向右" class="d-pad-btn rounded-2xl flex items-center justify-center text-slate-600 active:text-emerald-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M9 5l7 7-7 7"></path></svg>
+            </button>
+        </div>
+
+        <!-- 底部功能列 (暫停與音效) -->
+        <div class="flex items-center gap-4 mt-2">
+            <button id="pauseBtn" class="bg-white/80 hover:bg-white text-slate-600 font-bold py-2 px-4 rounded-xl shadow-xs border border-slate-200 text-sm transition">
+                ⏸️ 暫停 (空白鍵)
+            </button>
+            <button id="soundBtn" class="bg-white/80 hover:bg-white text-slate-600 font-bold py-2 px-4 rounded-xl shadow-xs border border-slate-200 text-sm transition">
+                🔊 音效: 開
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 慢活貪吃蛇 (Chill Snake) 核心邏輯
+         * 特點：低移動頻率、平滑視覺渲染、輸入緩衝佇列(防止快速連按導致原地掉頭自撞)、Web Audio 合成音效
+         */
+
+        // ==========================================
+        // 1. 遊戲設定與狀態變數
+        // ==========================================
+        const GRID_SIZE = 18; // 18x18 的網格，格子較大，視覺更輕鬆
+        
+        // 速度模式設定 (毫秒/每步，數字越大速度越慢)
+        const SPEED_MODES = [
+            { name: '極慢 (散步)', icon: '🦥', interval: 280 },
+            { name: '慢速 (舒適)', icon: '🐢', interval: 210 }, // 預設模式
+            { name: '適中 (微風)', icon: '🐇', interval: 150 }
+        ];
+        let currentSpeedIndex = 1; // 預設選擇「慢速 (舒適)」
+
+        // 遊戲狀態
+        let snake = [];
+        let food = { x: 0, y: 0, type: 'apple' };
+        let direction = { x: 1, y: 0 };
+        let inputQueue = []; // 輸入緩衝佇列，確保快速轉向精準
+        let score = 0;
+        let highScore = 0;
+        let isGameRunning = false;
+        let isPaused = false;
+        let soundEnabled = true;
+
+        // 計時器與動畫控制
+        let lastMoveTime = 0;
+        let animationFrameId = null;
+        let foodPulsePhase = 0; // 食物呼吸燈動畫相位
+
+        // DOM 元素參照
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const boardContainer = document.getElementById('boardContainer');
+        const currentScoreEl = document.getElementById('currentScore');
+        const highScoreEl = document.getElementById('highScore');
+        const gameOverlay = document.getElementById('gameOverlay');
+        const overlayIcon = document.getElementById('overlayIcon');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayMessage = document.getElementById('overlayMessage');
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const soundBtn = document.getElementById('soundBtn');
+        const speedToggleBtn = document.getElementById('speedToggleBtn');
+        const speedLabel = document.getElementById('speedLabel');
+
+        // ==========================================
+        // 2. Web Audio API 輕柔音效合成器 (無需外部音檔)
+        // ==========================================
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                } catch (e) {
+                    console.warn('瀏覽器不支援 Web Audio API');
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'eat') {
+                    // 清脆愉悅的雙音符
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'move') {
+                    // 極輕微的轉向氣泡聲
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(150, now + 0.05);
+                    gain.gain.setValueAtTime(0.04, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                } else if (type === 'gameover') {
+                    // 溫和的結束下降音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(392.00, now); // G4
+                    osc.frequency.exponentialRampToValueAtTime(196.00, now + 0.4); // G3
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                }
+            } catch (err) {
+                // 忽略音效播放錯誤，不影響遊戲運行
+            }
+        }
+
+        // ==========================================
+        // 3. 畫布響應式尺寸調整
+        // ==========================================
+        function resizeCanvas() {
+            const rect = boardContainer.getBoundingClientRect();
+            // 支援高解析度螢幕 (Retina) 讓畫面極致清晰
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            // 重置變換矩陣後再縮放，避免視窗縮放時 scale 疊加導致座標偏移
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            
+            // 若遊戲尚未開始或暫停，立即重繪畫面
+            if (!isGameRunning || isPaused) {
+                drawGame();
+            }
+        }
+
+        // ==========================================
+        // 4. 遊戲初始化與核心邏輯
+        // ==========================================
+        function loadHighScore() {
+            try {
+                const saved = localStorage.getItem('chill_snake_highscore');
+                if (saved) {
+                    highScore = parseInt(saved, 10) || 0;
+                    highScoreEl.textContent = highScore;
+                }
+            } catch (e) {
+                // 忽略 localStorage 存取限制
+            }
+        }
+
+        function saveHighScore() {
+            try {
+                localStorage.setItem('chill_snake_highscore', highScore.toString());
+            } catch (e) {
+                // 忽略
+            }
+        }
+
+        function resetGame() {
+            initAudio();
+            // 蛇初始在畫面左側中間，長度為 3
+            const startY = Math.floor(GRID_SIZE / 2);
+            snake = [
+                { x: 5, y: startY },
+                { x: 4, y: startY },
+                { x: 3, y: startY }
+            ];
+            direction = { x: 1, y: 0 };
+            inputQueue = [];
+            score = 0;
+            currentScoreEl.textContent = score;
+            isPaused = false;
+            pauseBtn.textContent = '⏸️ 暫停 (空白鍵)';
+            
+            spawnFood();
+            isGameRunning = true;
+            gameOverlay.classList.add('hidden');
+            lastMoveTime = performance.now();
+            
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function spawnFood() {
+            let validPosition = false;
+            let newX = 0;
+            let newY = 0;
+            
+            // 尋找不在蛇身上的隨機空格
+            while (!validPosition) {
+                newX = Math.floor(Math.random() * GRID_SIZE);
+                newY = Math.floor(Math.random() * GRID_SIZE);
+                validPosition = !snake.some(segment => segment.x === newX && segment.y === newY);
+            }
+            
+            // 隨機水果配色 (紅蘋果、金蘋果、莓果)
+            const fruitStyles = [
+                { body: '#ef4444', highlight: '#fca5a5', leaf: '#22c55e' }, // 紅蘋果
+                { body: '#f97316', highlight: '#fdba74', leaf: '#22c55e' }, // 甜橙
+                { body: '#ec4899', highlight: '#f9a8d4', leaf: '#10b981' }  // 粉紅莓果
+            ];
+            const style = fruitStyles[Math.floor(Math.random() * fruitStyles.length)];
+            food = { x: newX, y: newY, style: style };
+        }
+
+        // 處理方向改變請求 (加入緩衝佇列，避免同一幀按兩次鍵導致 180 度自撞)
+        function queueDirection(newDx, newDy) {
+            if (!isGameRunning || isPaused) return;
+
+            // 取得目前最後一個預定方向
+            const lastDir = inputQueue.length > 0 ? inputQueue[inputQueue.length - 1] : direction;
+
+            // 防止直接反向或重複相同方向
+            if ((newDx !== 0 && newDx === -lastDir.x) || (newDy !== 0 && newDy === -lastDir.y)) {
+                return;
+            }
+            if (newDx === lastDir.x && newDy === lastDir.y) {
+                return;
+            }
+
+            // 最多緩衝 2 步操作
+            if (inputQueue.length < 2) {
+                inputQueue.push({ x: newDx, y: newDy });
+                playSound('move');
+            }
+        }
+
+        function updateSnake() {
+            // 從緩衝佇列取出下一個方向
+            if (inputQueue.length > 0) {
+                direction = inputQueue.shift();
+            }
+
+            const head = snake[0];
+            const newHead = {
+                x: head.x + direction.x,
+                y: head.y + direction.y
+            };
+
+            // 1. 檢查是否撞牆
+            if (newHead.x < 0 || newHead.x >= GRID_SIZE || newHead.y < 0 || newHead.y >= GRID_SIZE) {
+                handleGameOver('哎呀！小蛇撞到花園圍牆了');
+                return;
+            }
+
+            // 2. 檢查是否撞到自己身體 (不包含最後一節尾巴，因為尾巴即將移走)
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (newHead.x === snake[i].x && newHead.y === snake[i].y) {
+                    handleGameOver('小蛇不小心咬到自己的尾巴囉');
+                    return;
+                }
+            }
+
+            // 將新頭部加入陣列最前方
+            snake.unshift(newHead);
+
+            // 3. 檢查是否吃到食物
+            if (newHead.x === food.x && newHead.y === food.y) {
+                score += 10;
+                currentScoreEl.textContent = score;
+                playSound('eat');
+
+                if (score > highScore) {
+                    highScore = score;
+                    highScoreEl.textContent = highScore;
+                    saveHighScore();
+                }
+
+                // 吃到食物不移除尾巴 (蛇身變長)，並生成新食物
+                spawnFood();
+            } else {
+                // 沒吃到食物，移除最後一節尾巴保持長度
+                snake.pop();
+            }
+        }
+
+        function handleGameOver(reason) {
+            isGameRunning = false;
+            playSound('gameover');
+            
+            overlayIcon.textContent = '🌱';
+            overlayTitle.textContent = '遊戲結束';
+            overlayMessage.innerHTML = `${reason}<br><span class="inline-block mt-2 font-bold text-emerald-600 text-base">本次得分：${score} 分</span>`;
+            startBtn.textContent = '再玩一次';
+            gameOverlay.classList.remove('hidden');
+        }
+
+        function togglePause() {
+            if (!isGameRunning) return;
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseBtn.textContent = '▶️ 繼續 (空白鍵)';
+                drawGame();
+            } else {
+                pauseBtn.textContent = '⏸️ 暫停 (空白鍵)';
+                lastMoveTime = performance.now();
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // ==========================================
+        // 5. 畫面繪製 (Canvas Rendering)
+        // ==========================================
+        function drawGame() {
+            const rect = boardContainer.getBoundingClientRect();
+            const displayWidth = rect.width;
+            const cellSize = displayWidth / GRID_SIZE;
+
+            // 1. 清空畫布並繪製棋盤格背景
+            ctx.clearRect(0, 0, displayWidth, displayWidth);
+            for (let row = 0; row < GRID_SIZE; row++) {
+                for (let col = 0; col < GRID_SIZE; col++) {
+                    ctx.fillStyle = (row + col) % 2 === 0 ? '#f8fafc' : '#f1f5f9';
+                    ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+                }
+            }
+
+            // 2. 繪製向量蘋果 (帶有呼吸縮放動畫，確保所有裝置 100% 穩定顯示)
+            if (food && typeof food.x === 'number' && typeof food.y === 'number') {
+                const centerX = (food.x + 0.5) * cellSize;
+                const centerY = (food.y + 0.5) * cellSize;
+                const pulseScale = 1 + Math.sin(foodPulsePhase) * 0.08;
+                const style = food.style || { body: '#ef4444', highlight: '#fca5a5', leaf: '#22c55e' };
+
+                // 食物底部淡淡陰影
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+                ctx.beginPath();
+                ctx.ellipse(centerX, centerY + cellSize * 0.34, cellSize * 0.28, cellSize * 0.11, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 繪製精緻蘋果圖案
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.scale(pulseScale, pulseScale);
+
+                const appleRadius = cellSize * 0.34;
+
+                // 蘋果本體
+                ctx.fillStyle = style.body;
+                ctx.beginPath();
+                ctx.arc(0, cellSize * 0.04, appleRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 蘋果反光高光
+                ctx.fillStyle = style.highlight;
+                ctx.beginPath();
+                ctx.ellipse(-appleRadius * 0.35, -appleRadius * 0.2, appleRadius * 0.22, appleRadius * 0.12, -Math.PI / 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 蘋果果蒂 (棕色小梗)
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = Math.max(2, cellSize * 0.08);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, -appleRadius * 0.75);
+                ctx.lineTo(cellSize * 0.04, -appleRadius * 1.15);
+                ctx.stroke();
+
+                // 蘋果綠葉
+                ctx.fillStyle = style.leaf;
+                ctx.beginPath();
+                ctx.ellipse(cellSize * 0.14, -appleRadius * 0.95, cellSize * 0.14, cellSize * 0.07, -Math.PI / 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 3. 繪製貪吃蛇 (從尾巴畫到頭部，確保頭部覆蓋在最上層)
+            for (let i = snake.length - 1; i >= 0; i--) {
+                const segment = snake[i];
+                const isHead = (i === 0);
+                const x = segment.x * cellSize;
+                const y = segment.y * cellSize;
+                const padding = cellSize * 0.08;
+                const size = cellSize - padding * 2;
+                const radius = isHead ? cellSize * 0.38 : cellSize * 0.3;
+
+                // 漸層色：頭部較深翠綠，身體往尾巴漸亮
+                if (isHead) {
+                    ctx.fillStyle = '#059669'; // Emerald 600
+                } else {
+                    const ratio = i / Math.max(snake.length, 1);
+                    ctx.fillStyle = ratio < 0.5 ? '#10b981' : '#34d399';
+                }
+
+                // 繪製圓角矩形身體
+                drawRoundedRect(ctx, x + padding, y + padding, size, size, radius);
+                ctx.fill();
+
+                // 繪製蛇頭的可愛眼睛
+                if (isHead) {
+                    drawSnakeEyes(ctx, x, y, cellSize, direction);
+                }
+            }
+
+            // 4. 若處於暫停狀態，繪製半透明遮罩
+            if (isPaused) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+                ctx.fillRect(0, 0, displayWidth, displayWidth);
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('遊戲暫停中', displayWidth / 2, displayWidth / 2);
+            }
+        }
+
+        // 輔助函式：繪製圓角矩形
+        function drawRoundedRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        // 輔助函式：根據移動方向繪製蛇的眼睛
+        function drawSnakeEyes(ctx, cellX, cellY, cellSize, dir) {
+            const eyeRadius = cellSize * 0.11;
+            const pupilRadius = cellSize * 0.055;
+            
+            let eye1 = { x: 0, y: 0 };
+            let eye2 = { x: 0, y: 0 };
+
+            if (dir.x === 1) { // 向右
+                eye1 = { x: cellX + cellSize * 0.68, y: cellY + cellSize * 0.32 };
+                eye2 = { x: cellX + cellSize * 0.68, y: cellY + cellSize * 0.68 };
+            } else if (dir.x === -1) { // 向左
+                eye1 = { x: cellX + cellSize * 0.32, y: cellY + cellSize * 0.32 };
+                eye2 = { x: cellX + cellSize * 0.32, y: cellY + cellSize * 0.68 };
+            } else if (dir.y === -1) { // 向上
+                eye1 = { x: cellX + cellSize * 0.32, y: cellY + cellSize * 0.32 };
+                eye2 = { x: cellX + cellSize * 0.68, y: cellY + cellSize * 0.32 };
+            } else { // 向下
+                eye1 = { x: cellX + cellSize * 0.32, y: cellY + cellSize * 0.68 };
+                eye2 = { x: cellX + cellSize * 0.68, y: cellY + cellSize * 0.68 };
+            }
+
+            // 眼白
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(eye1.x, eye1.y, eyeRadius, 0, Math.PI * 2);
+            ctx.arc(eye2.x, eye2.y, eyeRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 眼珠
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(eye1.x + dir.x * 1.5, eye1.y + dir.y * 1.5, pupilRadius, 0, Math.PI * 2);
+            ctx.arc(eye2.x + dir.x * 1.5, eye2.y + dir.y * 1.5, pupilRadius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // ==========================================
+        // 6. 主動畫迴圈 (Game Loop)
+        // ==========================================
+        function gameLoop(timestamp) {
+            if (!isGameRunning || isPaused) return;
+
+            const currentInterval = SPEED_MODES[currentSpeedIndex].interval;
+            const elapsed = timestamp - lastMoveTime;
+
+            // 更新食物呼吸燈相位
+            foodPulsePhase += 0.06;
+
+            // 當經過時間達到設定的慢速間隔時，才移動蛇一步
+            if (elapsed >= currentInterval) {
+                updateSnake();
+                lastMoveTime = timestamp;
+            }
+
+            if (isGameRunning) {
+                drawGame();
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // ==========================================
+        // 7. 事件監聽 (鍵盤、觸控滑動、虛擬按鍵)
+        // ==========================================
+        
+        // 鍵盤操作
+        window.addEventListener('keydown', (e) => {
+            // 防止方向鍵與空白鍵捲動網頁
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    queueDirection(0, -1);
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    queueDirection(0, 1);
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    queueDirection(-1, 0);
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    queueDirection(1, 0);
+                    break;
+                case ' ':
+                    if (isGameRunning) togglePause();
+                    break;
+            }
+        });
+
+        // 虛擬方向鍵綁定 (同時支援點擊與觸控)
+        function bindDirectionButton(btnId, dx, dy) {
+            const btn = document.getElementById(btnId);
+            const trigger = (e) => {
+                e.preventDefault();
+                queueDirection(dx, dy);
+            };
+            btn.addEventListener('touchstart', trigger, { passive: false });
+            btn.addEventListener('mousedown', trigger);
+        }
+
+        bindDirectionButton('btnUp', 0, -1);
+        bindDirectionButton('btnDown', 0, 1);
+        bindDirectionButton('btnLeft', -1, 0);
+        bindDirectionButton('btnRight', 1, 0);
+
+        // 畫布觸控滑動手勢支援 (Swipe)
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (!isGameRunning || isPaused || e.changedTouches.length === 0) return;
+            const touchEndX = e.changedTouches[0].clientX;
+            const touchEndY = e.changedTouches[0].clientY;
+            
+            const dx = touchEndX - touchStartX;
+            const dy = touchEndY - touchStartY;
+            const minSwipeDistance = 25; // 最小滑動判定距離
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (Math.abs(dx) > minSwipeDistance) {
+                    queueDirection(dx > 0 ? 1 : -1, 0);
+                }
+            } else {
+                if (Math.abs(dy) > minSwipeDistance) {
+                    queueDirection(0, dy > 0 ? 1 : -1);
+                }
+            }
+        }, { passive: true });
+
+        // 控制按鈕事件
+        startBtn.addEventListener('click', resetGame);
+        pauseBtn.addEventListener('click', togglePause);
+
+        soundBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundBtn.textContent = soundEnabled ? '🔊 音效: 開' : '🔇 音效: 關';
+            if (soundEnabled) initAudio();
+        });
+
+        // 速度模式切換 (極慢 / 慢速 / 適中)
+        speedToggleBtn.addEventListener('click', () => {
+            currentSpeedIndex = (currentSpeedIndex + 1) % SPEED_MODES.length;
+            const mode = SPEED_MODES[currentSpeedIndex];
+            speedToggleBtn.innerHTML = `<span>${mode.icon}</span> <span id="speedLabel">${mode.name}</span>`;
+        });
+
+        // 視窗大小改變時自動調整畫布
+        window.addEventListener('resize', resizeCanvas);
+
+        // 網頁載入完成初始化
+        window.onload = function() {
+            loadHighScore();
+            // 預先繪製初始背景與一條示範小蛇
+            const startY = Math.floor(GRID_SIZE / 2);
+            snake = [{ x: 5, y: startY }, { x: 4, y: startY }, { x: 3, y: startY }];
+            food = { x: 12, y: startY, style: { body: '#ef4444', highlight: '#fca5a5', leaf: '#22c55e' } };
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
